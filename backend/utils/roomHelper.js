@@ -115,43 +115,14 @@ const getAvailableRoomsForBatch = async (batchId, gender = null) => {
   if (gender) {
     const g = String(gender).trim().toLowerCase();
     const isFemale = g === 'female' || g === 'f';
+    const targetBuilding = isFemale ? 'Pratapgad' : 'Sinhgad';
 
-    const genderCountRes = await pool.query(
-      `SELECT LOWER(TRIM(u.gender)) as gender, COUNT(*)::int as count
-       FROM batch_students bs
-       JOIN users u ON bs.student_id = u.id
-       WHERE bs.batch_id = $1
-       GROUP BY LOWER(TRIM(u.gender))`,
-      [batchId]
-    );
-
-    let girlsCount = 0;
-    let boysCount = 0;
-    genderCountRes.rows.forEach(r => {
-      if (r.gender === 'female' || r.gender === 'f') {
-        girlsCount += r.count;
-      } else {
-        boysCount += r.count;
-      }
-    });
-
-    let femaleBuilding = 'Sinhgad';
-    let maleBuilding = 'Pratapgad';
-    if (girlsCount > boysCount) {
-      femaleBuilding = 'Sinhgad';
-      maleBuilding = 'Pratapgad';
-    } else if (boysCount > girlsCount) {
-      femaleBuilding = 'Pratapgad';
-      maleBuilding = 'Sinhgad';
-    }
-
-    const preferredBuilding = isFemale ? femaleBuilding : maleBuilding;
-
-    availableRooms.sort((a, b) => {
-      if (a.building === preferredBuilding && b.building !== preferredBuilding) return -1;
-      if (a.building !== preferredBuilding && b.building === preferredBuilding) return 1;
-      return a.room.localeCompare(b.room, undefined, { numeric: true });
-    });
+    // STRICT PERMANENT RESIDENTIAL ALLOCATION:
+    // Female students are allocated exclusively to Pratapgad rooms.
+    // Male students are allocated exclusively to Sinhgad rooms.
+    return availableRooms
+      .filter(r => (r.building || '').toLowerCase() === targetBuilding.toLowerCase())
+      .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
   } else {
     availableRooms.sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
   }
@@ -160,9 +131,11 @@ const getAvailableRoomsForBatch = async (batchId, gender = null) => {
 };
 
 /**
- * Validate selected room for a batch.
+ * Validate selected room for a batch with strict building-gender enforcement.
+ * - Pratapgad: Female students ONLY
+ * - Sinhgad: Male students ONLY
  */
-const validateRoomAssignment = async (batchId, roomName) => {
+const validateRoomAssignment = async (batchId, roomName, gender = null) => {
   if (!roomName || typeof roomName !== 'string' || !roomName.trim()) {
     return { valid: false, error: 'Room name is required and cannot be empty.' };
   }
@@ -176,17 +149,38 @@ const validateRoomAssignment = async (batchId, roomName) => {
     return { valid: false, error: 'Room name must be 50 characters or less.' };
   }
 
+  let matchedRoom = null;
   try {
     const { all: studentRooms } = getRoomsFromExcel();
-    const matchedRoom = studentRooms.find(r => r.room.toLowerCase() === formattedRoom.toLowerCase());
-    if (matchedRoom) {
-      return { valid: true, room: matchedRoom.room };
-    }
+    matchedRoom = studentRooms.find(r => r.room.toLowerCase() === formattedRoom.toLowerCase());
   } catch (err) {
     // fallback if excel error
   }
 
-  return { valid: true, room: formattedRoom };
+  const building = matchedRoom?.building || (formattedRoom.toLowerCase().startsWith('pratapgad') ? 'Pratapgad' : (formattedRoom.toLowerCase().startsWith('sinhgad') ? 'Sinhgad' : null));
+
+  if (gender && building) {
+    const g = String(gender).trim().toLowerCase();
+    const isFemale = g === 'female' || g === 'f';
+    if (isFemale && building.toLowerCase() !== 'pratapgad') {
+      return {
+        valid: false,
+        error: `Building allocation rule violation: Female students can ONLY be allocated to Pratapgad rooms (attempted: "${formattedRoom}").`
+      };
+    }
+    if (!isFemale && building.toLowerCase() !== 'sinhgad') {
+      return {
+        valid: false,
+        error: `Building allocation rule violation: Male students can ONLY be allocated to Sinhgad rooms (attempted: "${formattedRoom}").`
+      };
+    }
+  }
+
+  if (matchedRoom) {
+    return { valid: true, room: matchedRoom.room, building: matchedRoom.building };
+  }
+
+  return { valid: true, room: formattedRoom, building };
 };
 
 module.exports = {

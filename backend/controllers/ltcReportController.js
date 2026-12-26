@@ -24,6 +24,7 @@ const {
 } = require('./ltcNewReportTemplate');
 const { computeServiceTraineeStats } = require('./aiAnalysisController');
 const { extractFeedbackRatings } = require('../utils/feedbackRatingExtractor');
+const { validateRoomAssignment } = require('../utils/roomHelper');
 
 // Safe JSON parser to handle objects, JSON strings, and double-stringified JSON gracefully
 const safeJsonParse = (val, fallback = {}) => {
@@ -2321,6 +2322,14 @@ const saveRoomAllotments = async (req, res) => {
       for (const s of studentRooms) {
         const studentId = s.student_id || s.id;
         if (studentId) {
+          if (s.room && String(s.room).trim() && String(s.room).toLowerCase() !== 'overfilled') {
+            const uRes = await pool.query('SELECT gender FROM users WHERE id = $1', [studentId]);
+            const g = uRes.rows[0]?.gender;
+            const val = await validateRoomAssignment(batchId, s.room, g);
+            if (!val.valid) {
+              return res.status(400).json({ message: val.error });
+            }
+          }
           await pool.query(
             `UPDATE batch_students 
              SET room = $1, room_designation = $2 

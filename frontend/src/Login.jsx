@@ -818,7 +818,7 @@ export default function Login() {
 
           <div className="branding-text-container">
             <h1 className="login-brand-title">
-              Life Awakening Program
+              Life Transformation Programs
             </h1>
             <div className="login-brand-accent-bar" />
           </div>

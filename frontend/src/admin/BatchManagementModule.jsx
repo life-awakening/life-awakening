@@ -355,8 +355,10 @@ function computeNextLapBatchInfo(batchList = [], dateVal = null) {
 
 function BatchFormModal({ open, onClose, onSave, initial, token, batchesCount, defaultStatus, batches = [] }) {
   const [form, setForm] = useState({ name: "", location: "LTC Boribel", start_date: "", end_date: "", status: defaultStatus || "upcoming", description: "", batch_code: "", year: String(new Date().getFullYear()), capacity: "", class_grade: "" })
+  const [isNameEdited, setIsNameEdited] = useState(false)
 
-  useEffect(() => { 
+  useEffect(() => {
+    setIsNameEdited(false)
     if (initial) {
       setForm({
         name: initial.name || "",
@@ -393,12 +395,12 @@ function BatchFormModal({ open, onClose, onSave, initial, token, batchesCount, d
       const computed = computeNextLapBatchInfo(batches, form.start_date || new Date());
       setForm(f => ({
         ...f,
-        name: computed.name,
+        ...(isNameEdited ? {} : { name: computed.name }),
         batch_code: computed.batch_code,
         year: computed.year
       }));
     }
-  }, [form.start_date, batches, initial, open]);
+  }, [form.start_date, batches, initial, open, isNameEdited]);
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -412,7 +414,16 @@ function BatchFormModal({ open, onClose, onSave, initial, token, batchesCount, d
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>Batch Name *</label>
-            <input className="input-field input-field-rect" placeholder="e.g. LAP-01-1026" value={form.name} disabled style={{ marginBottom: 0, background: '#f1f5f9', cursor: 'not-allowed', color: '#64748b' }} />
+            <input
+              className="input-field input-field-rect"
+              placeholder="e.g. LAP-01-1026"
+              value={form.name}
+              onChange={e => {
+                setIsNameEdited(true)
+                set('name', e.target.value)
+              }}
+              style={{ marginBottom: 0 }}
+            />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>Year *</label>

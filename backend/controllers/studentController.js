@@ -727,7 +727,7 @@ const updateMyRoom = async (req, res) => {
       return res.status(400).json({ message: 'No active batch allocation found for you.' });
     }
 
-    const { batch_id, room: currentRoom } = batchRes.rows[0];
+    const { batch_id, room: currentRoom, gender } = batchRes.rows[0];
 
     // Strict Validation: Students can ONLY edit their room if current room is Overfilled
     const isOverfilled = currentRoom && String(currentRoom).toLowerCase().includes('overfilled');
@@ -735,8 +735,8 @@ const updateMyRoom = async (req, res) => {
       return res.status(403).json({ message: 'Room editing is only permitted when your assigned room is Overfilled.' });
     }
 
-    // Validate target room choice
-    const valResult = await validateRoomAssignment(batch_id, cleanRoom);
+    // Validate target room choice with strict building allocation rules (Pratapgad = Female, Sinhgad = Male)
+    const valResult = await validateRoomAssignment(batch_id, cleanRoom, gender);
     if (!valResult.valid) {
       return res.status(400).json({ message: valResult.error });
     }

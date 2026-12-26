@@ -36,7 +36,7 @@ export function calculateLrpDay(startDateStr, currentDateObj = new Date()) {
 
 export default function TimetablePanel({ compact = false, onViewDetail, style, activeBatch }) {
   const { t } = useLanguage()
-  const [activeProgram, setActiveProgram] = useState('wellness') // 'wellness' (default) or 'lap'
+  const [activeProgram, setActiveProgram] = useState('lrp') // 'lrp' (default), 'wellness', or 'lap'
   const [selectedDay, setSelectedDay] = useState(1)
   const [compactSelectedDay, setCompactSelectedDay] = useState(1)
   const [activeSubTab, setActiveSubTab] = useState('schedule') // 'schedule' or 'dresscode'
@@ -811,6 +811,529 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
     }
   }
 
+  // Official Life Realisation Program (LRP) 3 Nights / 4 Days Residential Schedule
+  const lrpDay2And3Sessions = [
+    {
+      time: "05:00 AM - 05:40 AM",
+      duration: "40 Min",
+      title: "Wake up call to all students with Abhang, Bhupali, classical music",
+      location: "Hostels",
+      dress: "Sports / Yoga Attire",
+      description: "Morning wake-up call with Abhang, Bhupali, and classical music.",
+      type: "rest"
+    },
+    {
+      time: "05:40 AM - 05:50 AM",
+      duration: "10 Min",
+      title: "Distribution of seasonal fruit and lemon Juice",
+      location: "Ground / Distribution Point",
+      dress: "Sports / Yoga Attire",
+      description: "Morning hydration and seasonal fruit distribution.",
+      type: "meals"
+    },
+    {
+      time: "05:50 AM - 06:00 AM",
+      duration: "10 Min",
+      title: "Fall in squads and attendance",
+      location: "Assembly Ground",
+      dress: "Sports / Army Dress",
+      description: "Squad assembly and morning attendance.",
+      type: "registration"
+    },
+    {
+      time: "06:00 AM - 06:05 AM",
+      duration: "5 Min",
+      title: "National Song",
+      location: "Assembly Ground",
+      dress: "Sports / Army Dress",
+      description: "Collective rendition of the National Song.",
+      type: "academic"
+    },
+    {
+      time: "06:05 AM - 06:30 AM",
+      duration: "25 Min",
+      title: "Stretching, Musical Workout and Jogging",
+      location: "Sports Ground",
+      dress: "Sports Dress",
+      description: "Stretching (3 minutes) followed by Running (20 minutes) and musical workout.",
+      type: "fitness"
+    },
+    {
+      time: "06:30 AM - 07:25 AM",
+      duration: "55 Min",
+      title: "Physical Fitness & Sports / Patriotism & Nation Building",
+      location: "Sports Ground & Drill Course",
+      dress: "Sports / Army Dress",
+      description: "Parallel morning sessions across Group 1 and Group 2.",
+      groupTrack: "Group 1 - Physical Fitness and Sports | Group 2 - Patriotism and Nation Building",
+      type: "fitness"
+    },
+    {
+      time: "07:25 AM - 07:30 AM",
+      duration: "5 Min",
+      title: "Cool down on ground",
+      location: "Sports Ground",
+      dress: "Sports / Army Dress",
+      description: "Guided cool-down and recovery stretches on the ground.",
+      type: "fitness"
+    },
+    {
+      time: "07:30 AM - 07:55 AM",
+      duration: "25 Min",
+      title: "Dress Change - Bio break",
+      location: "Hostels",
+      dress: "Yoga Dress",
+      description: "Freshen up and change into Yoga attire.",
+      type: "rest"
+    },
+    {
+      time: "07:55 AM - 08:00 AM",
+      duration: "5 Min",
+      title: "Student will sit in Sanskruti Hall for Yoga",
+      location: "Sanskruti Hall",
+      dress: "Yoga Dress",
+      description: "Students assemble and settle in Sanskruti Hall prior to Yoga.",
+      type: "rest"
+    },
+    {
+      time: "08:00 AM - 09:00 AM",
+      duration: "60 Min",
+      title: "Yoga Session (Spirituality and Peace)",
+      location: "Sanskruti Hall",
+      dress: "Yoga Dress",
+      description: "Guided Yoga, Pranayama, and meditation session focused on spirituality and peace.",
+      type: "academic"
+    },
+    {
+      time: "09:00 AM - 09:30 AM",
+      duration: "30 Min",
+      title: "Breakfast",
+      location: "Annapurna Hall / Dining Hall",
+      dress: "Yoga / Casual Dress",
+      description: "Nutritious morning breakfast.",
+      type: "meals"
+    },
+    {
+      time: "09:30 AM - 09:50 AM",
+      duration: "20 Min",
+      title: "Dress Change - Bio break",
+      location: "Hostels",
+      dress: "Activity / Army Dress",
+      description: "Change into activity attire for morning group sessions.",
+      type: "rest"
+    },
+    {
+      time: "09:50 AM - 10:00 AM",
+      duration: "10 Min",
+      title: "Assembly for Team Building & Agriculture Activities",
+      location: "Sanskriti Hall / Sinhgad Block",
+      dress: "Activity / Army Dress",
+      description: "Group-wise assembly at designated reporting points.",
+      groupTrack: "Group 1 - Assemble at Sanskriti Hall for Team Building activity | Group 2 - Assemble near Sinhgad block for Agriculture Activity",
+      type: "registration"
+    },
+    {
+      time: "10:00 AM - 11:30 AM",
+      duration: "90 Min",
+      title: "Team Building & Leadership / Agriculture Activity",
+      location: "Sanskriti Hall / LTC Farm",
+      dress: "Activity / Army Dress",
+      description: "Experiential team building, leadership exercises, and hands-on agricultural activities.",
+      groupTrack: "Group 1 - Team building and leadership Activity | Group 2 - Agriculture Activity",
+      type: "academic"
+    },
+    {
+      time: "11:30 AM - 12:25 PM",
+      duration: "55 Min",
+      title: "Bath Break",
+      location: "Hostels",
+      dress: "Casual Dress",
+      description: "Bath break and personal freshening up.",
+      type: "rest"
+    },
+    {
+      time: "12:25 PM - 12:30 PM",
+      duration: "5 Min",
+      title: "Be seated at Annapurna Hall",
+      location: "Annapurna Hall",
+      dress: "Casual Dress",
+      description: "Students assemble and take seats at Annapurna Hall.",
+      type: "rest"
+    },
+    {
+      time: "12:30 PM - 01:30 PM",
+      duration: "60 Min",
+      title: "Prayer and Lunch",
+      location: "Annapurna Hall",
+      dress: "Casual Dress",
+      description: "Pre-meal prayer followed by wholesome lunch.",
+      type: "meals"
+    },
+    {
+      time: "01:30 PM - 02:50 PM",
+      duration: "80 Min",
+      title: "Rest",
+      location: "Hostels",
+      dress: "Casual Dress",
+      description: "Afternoon rest period.",
+      type: "rest"
+    },
+    {
+      time: "02:50 PM - 03:00 PM",
+      duration: "10 Min",
+      title: "Be seated at Sanskruti Hall",
+      location: "Sanskruti Hall",
+      dress: "Casual Dress",
+      description: "Students assemble and settle at Sanskruti Hall.",
+      type: "rest"
+    },
+    {
+      time: "03:00 PM - 03:45 PM",
+      duration: "45 Min",
+      title: "Inspiring Talk, Quiz and Debate",
+      location: "Sanskruti Hall",
+      dress: "Casual Dress",
+      description: "Interactive inspiring talk, quiz, and debate session.",
+      type: "academic"
+    },
+    {
+      time: "03:45 PM - 04:20 PM",
+      duration: "35 Min",
+      title: "Break",
+      location: "Campus / Dining Area",
+      dress: "Casual Dress",
+      description: "Afternoon refreshment break.",
+      type: "meals"
+    },
+    {
+      time: "04:20 PM - 04:30 PM",
+      duration: "10 Min",
+      title: "Assembly for Agriculture & Team Building Activities",
+      location: "Sinhgad Block / Sanskriti Hall",
+      dress: "Activity / Army Dress",
+      description: "Group-wise assembly for afternoon experiential rotation.",
+      groupTrack: "Group 1 - Assemble near Sinhgad block for Agriculture Activity | Group 2 - Assemble at Sanskriti Hall for Team Building activity",
+      type: "registration"
+    },
+    {
+      time: "04:30 PM - 06:00 PM",
+      duration: "90 Min",
+      title: "Agriculture Activity / Team Building & Leadership",
+      location: "LTC Farm / Sanskriti Hall",
+      dress: "Activity / Army Dress",
+      description: "Afternoon experiential rotation between agriculture and team building.",
+      groupTrack: "Group 1 - Agriculture Activity | Group 2 - Team building and leadership",
+      type: "academic"
+    },
+    {
+      time: "06:00 PM - 07:00 PM",
+      duration: "60 Min",
+      title: "Open activity",
+      location: "Sports Ground / Campus",
+      dress: "Sports / Casual Dress",
+      description: "Supervised open recreational and campus activity.",
+      type: "fitness"
+    },
+    {
+      time: "07:00 PM - 07:15 PM",
+      duration: "15 Min",
+      title: "Freshen up",
+      location: "Hostels",
+      dress: "Casual Dress",
+      description: "Evening freshen up before dinner.",
+      type: "rest"
+    },
+    {
+      time: "07:15 PM - 08:20 PM",
+      duration: "65 Min",
+      title: "Dinner",
+      location: "Annapurna Hall / Dining Hall",
+      dress: "Casual Dress",
+      description: "Evening dinner at the dining hall.",
+      type: "meals"
+    },
+    {
+      time: "08:20 PM - 08:30 PM",
+      duration: "10 Min",
+      title: "Assembly in Sanskruti Hall / Amphitheatre for attendance",
+      location: "Sanskruti Hall / Amphitheatre",
+      dress: "Casual Dress",
+      description: "Evening assembly and attendance roll call.",
+      type: "registration"
+    },
+    {
+      time: "08:30 PM - 09:40 PM",
+      duration: "70 Min",
+      title: "Reflections / Patriotic Movie / Documentary / Cultural Program",
+      location: "Sanskruti Hall / Amphitheatre",
+      dress: "Casual Dress",
+      description: "Evening reflections, patriotic movie/documentary screening, or cultural program.",
+      type: "academic"
+    },
+    {
+      time: "09:45 PM",
+      duration: "—",
+      title: "Lights off",
+      location: "Hostels",
+      dress: "Night Dress",
+      description: "Night rest and lights off.",
+      type: "rest"
+    }
+  ];
+
+  const lrpDetailedSchedule = {
+    1: [
+      {
+        time: "06:00 PM",
+        duration: "—",
+        title: "Arrival of all buses at LTC",
+        location: "LTC Main Gate / Reception",
+        dress: "Casual Dress",
+        description: "Arrival of all student buses at Life Transformation Centre (LTC).",
+        type: "registration"
+      },
+      {
+        time: "06:00 PM - 06:45 PM",
+        duration: "45 Min",
+        title: "Room allotment and Bag checking",
+        location: "Hostels / Accommodation",
+        dress: "Casual Dress",
+        description: "Room allotment, accommodation settling, and bag checking.",
+        type: "registration"
+      },
+      {
+        time: "06:45 PM - 07:00 PM",
+        duration: "15 Min",
+        title: "Welcome drink and rest in the room",
+        location: "Hostels / Accommodation",
+        dress: "Casual Dress",
+        description: "Welcome drink served and brief rest in allotted rooms.",
+        type: "meals"
+      },
+      {
+        time: "07:00 PM - 08:00 PM",
+        duration: "60 Min",
+        title: "Orientation Program at Sanskriti Hall",
+        location: "Sanskriti Hall",
+        dress: "Casual Dress",
+        description: "Program orientation, residential guidelines, and welcome briefing.",
+        type: "academic"
+      },
+      {
+        time: "08:00 PM - 09:00 PM",
+        duration: "60 Min",
+        title: "Dinner",
+        location: "Annapurna Hall / Dining Hall",
+        dress: "Casual Dress",
+        description: "Evening dinner at the dining hall.",
+        type: "meals"
+      },
+      {
+        time: "09:00 PM - 10:30 PM",
+        duration: "90 Min",
+        title: "Mobile collection and Army dress distribution",
+        location: "Hostels / Admin Bay",
+        dress: "Casual Dress",
+        description: "Safe mobile phone collection and Army dress distribution.",
+        type: "registration"
+      },
+      {
+        time: "10:30 PM",
+        duration: "—",
+        title: "Lights off",
+        location: "Hostels",
+        dress: "Night Dress",
+        description: "Night rest and lights off.",
+        type: "rest"
+      }
+    ],
+    2: lrpDay2And3Sessions,
+    3: lrpDay2And3Sessions,
+    4: [
+      {
+        time: "05:00 AM - 05:50 AM",
+        duration: "50 Min",
+        title: "Fall in squads and attendance",
+        location: "Assembly Ground",
+        dress: "Yoga / Sports Attire",
+        description: "Morning squad assembly and attendance.",
+        type: "registration"
+      },
+      {
+        time: "05:50 AM - 06:00 AM",
+        duration: "10 Min",
+        title: "Student will sit in Sanskruti Hall for Yoga",
+        location: "Sanskruti Hall",
+        dress: "Yoga Dress",
+        description: "Students assemble and settle in Sanskruti Hall for Yoga.",
+        type: "rest"
+      },
+      {
+        time: "06:00 AM - 07:00 AM",
+        duration: "60 Min",
+        title: "Yoga Session (Spirituality and Peace)",
+        location: "Sanskruti Hall",
+        dress: "Yoga Dress",
+        description: "Closing morning Yoga, Pranayama, and mindfulness session.",
+        type: "academic"
+      },
+      {
+        time: "07:00 AM - 07:20 AM",
+        duration: "20 Min",
+        title: "Dress Change - Bio break",
+        location: "Hostels",
+        dress: "Formal / Uniform Attire",
+        description: "Dress change and bio break.",
+        type: "rest"
+      },
+      {
+        time: "07:20 AM - 07:30 AM",
+        duration: "10 Min",
+        title: "Group Photo",
+        location: "Main Campus Grounds",
+        dress: "Formal / Uniform Attire",
+        description: "Official batch group photograph.",
+        type: "registration"
+      },
+      {
+        time: "07:30 AM - 08:00 AM",
+        duration: "30 Min",
+        title: "Assembly at Ground",
+        location: "Assembly Ground",
+        dress: "Army / Sports Dress",
+        description: "Assembly at the ground for patriotism competition.",
+        type: "registration"
+      },
+      {
+        time: "08:00 AM - 09:30 AM",
+        duration: "90 Min",
+        title: "Competition - Patriotism",
+        location: "Sports Ground & Drill Course",
+        dress: "Army / Sports Dress",
+        description: "Inter-squad patriotism competition.",
+        type: "fitness"
+      },
+      {
+        time: "09:30 AM - 10:00 AM",
+        duration: "30 Min",
+        title: "Breakfast",
+        location: "Annapurna Hall / Dining Hall",
+        dress: "Casual / Uniform Attire",
+        description: "Morning breakfast.",
+        type: "meals"
+      },
+      {
+        time: "10:00 AM - 11:00 AM",
+        duration: "60 Min",
+        title: "Agriculture / Team Building & Leadership",
+        location: "LTC Farm / Sanskriti Hall",
+        dress: "Activity Dress",
+        description: "Concluding group rotation sessions.",
+        groupTrack: "Group 1 - Agriculture | Group 2 - Team building and leadership",
+        type: "academic"
+      },
+      {
+        time: "11:00 AM - 11:30 AM",
+        duration: "30 Min",
+        title: "Feedback / Reflections / Experience sharing / Four-day glimpses video / Certificate & Prize distribution",
+        location: "Sanskriti Hall",
+        dress: "Formal / Uniform Attire",
+        description: "Student feedback, reflections, experience sharing, four-day glimpses video, and certificate & prize distribution.",
+        type: "academic"
+      },
+      {
+        time: "11:30 AM - 12:30 PM",
+        duration: "60 Min",
+        title: "Certificate Distribution",
+        location: "Sanskriti Hall",
+        dress: "Formal / Uniform Attire",
+        description: "Formal distribution of participation certificates.",
+        type: "registration"
+      },
+      {
+        time: "12:30 PM - 01:00 PM",
+        duration: "30 Min",
+        title: "Bath, Dress change, Bag packing and vacating rooms",
+        location: "Hostels",
+        dress: "Travel / Casual Dress",
+        description: "Bath, dress change, bag packing, and room handover.",
+        type: "rest"
+      },
+      {
+        time: "01:00 PM - 02:00 PM",
+        duration: "60 Min",
+        title: "Prayer and Lunch",
+        location: "Annapurna Hall",
+        dress: "Travel / Casual Dress",
+        description: "Pre-meal prayer and farewell lunch.",
+        type: "meals"
+      },
+      {
+        time: "02:00 PM - 02:30 PM",
+        duration: "30 Min",
+        title: "Mobile distribution and Army dress collection",
+        location: "Hostels / Admin Bay",
+        dress: "Travel / Casual Dress",
+        description: "Return of student mobile devices and collection of issued Army dress.",
+        type: "registration"
+      },
+      {
+        time: "03:00 PM",
+        duration: "—",
+        title: "Departure from LTC",
+        location: "LTC Main Gate / Transport Bay",
+        dress: "Travel / Casual Dress",
+        description: "Concluding departure from Life Transformation Centre (LTC).",
+        type: "registration"
+      }
+    ]
+  };
+
+  const lrpDressCodeRules = [
+    { activity: "Arrival, Room Allotment & Orientation", venue: "LTC Reception / Hostels / Sanskriti Hall", dress: "Casual Dress", note: "Day 1 compressed arrival-day check-in, bag checking & welcome drink" },
+    { activity: "Morning Fall-in, National Song & PT", venue: "Assembly Ground / Sports Ground", dress: "Sports / Army Dress", note: "Stretching (3 min), Running (20 min), Physical Fitness & Patriotism" },
+    { activity: "Yoga Session (Spirituality and Peace)", venue: "Sanskruti Hall", dress: "Yoga Dress", note: "Assemble 5 mins prior in Sanskruti Hall" },
+    { activity: "Team Building & Agriculture Activities", venue: "Sanskriti Hall / Sinhgad Block & LTC Farm", dress: "Activity / Army Dress", note: "Group 1 & Group 2 alternate between morning and afternoon slots" },
+    { activity: "Meals (Breakfast, Prayer & Lunch, Dinner)", venue: "Annapurna Hall / Dining Hall", dress: "Casual Dress", note: "Be seated 5 mins prior at Annapurna Hall for Prayer and Lunch" },
+    { activity: "Inspiring Talk, Quiz, Debate & Evening Reflections", venue: "Sanskruti Hall / Amphitheatre", dress: "Casual Dress", note: "Attendance assembly followed by Reflections / Movie / Cultural Program" },
+    { activity: "Group Photo, Prize & Certificate Distribution", venue: "Main Campus Grounds / Sanskruti Hall", dress: "Formal / Uniform Attire", note: "Day 4 closing ceremony, 4-day glimpses video & departure" }
+  ];
+
+  const lrpDayMeta = {
+    1: {
+      badgeBg: '#0f766e',
+      badgeText: '#ffffff',
+      tag: 'Day 1 — Arrival & Orientation',
+      accentColor: '#0f766e',
+      bgLight: '#f0fdfa',
+      borderColor: '#99f6e4'
+    },
+    2: {
+      badgeBg: '#1d4ed8',
+      badgeText: '#ffffff',
+      tag: 'Day 2 — Morning, Afternoon & Evening Sessions',
+      accentColor: '#1d4ed8',
+      bgLight: '#eff6ff',
+      borderColor: '#bfdbfe'
+    },
+    3: {
+      badgeBg: '#6d28d9',
+      badgeText: '#ffffff',
+      tag: 'Day 3 — Morning, Afternoon & Evening Sessions',
+      accentColor: '#6d28d9',
+      bgLight: '#f5f3ff',
+      borderColor: '#ddd6fe'
+    },
+    4: {
+      badgeBg: '#c2410c',
+      badgeText: '#ffffff',
+      tag: 'Day 4 — Closing & Departure',
+      accentColor: '#c2410c',
+      bgLight: '#fff7ed',
+      borderColor: '#fed7aa'
+    }
+  };
+
   // Official Wellness Retreat Schedule matching MSc_Yoga_LTC_Visit_Tentative_Plan_Nov_2026-5.pdf
   // (Yoga Academic and Wellness Retreat at LTC, 2–3 November 2026)
   const wellnessDetailedSchedule = {
@@ -986,31 +1509,40 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
   // Color coding tags based on activity type
   const getActivityStyles = (type) => {
     const labelMap = {
-      fitness:      'Fitness & Sports',
-      academic:     'Leadership & Academic',
-      meals:        'Meals & Refreshment',
-      rest:         'Rest & Transition',
+      fitness: 'Fitness & Sports',
+      academic: 'Leadership & Academic',
+      meals: 'Meals & Refreshment',
+      rest: 'Rest & Transition',
       registration: 'Registration & Admin'
     }
     const colorMap = {
-      fitness:      { bg: '#1d4ed8', text: '#ffffff' },
-      academic:     { bg: '#7c3aed', text: '#ffffff' },
-      meals:        { bg: '#15803d', text: '#ffffff' },
-      rest:         { bg: '#475569', text: '#ffffff' },
+      fitness: { bg: '#1d4ed8', text: '#ffffff' },
+      academic: { bg: '#7c3aed', text: '#ffffff' },
+      meals: { bg: '#15803d', text: '#ffffff' },
+      rest: { bg: '#475569', text: '#ffffff' },
       registration: { bg: '#0369a1', text: '#ffffff' }
     }
     const styles = colorMap[type] || { bg: '#475569', text: '#ffffff' }
-    return { 
-      ...styles, 
-      label: labelMap[type] || 'Activity' 
+    return {
+      ...styles,
+      label: labelMap[type] || 'Activity'
     }
   }
 
   // COMPACT VIEW FOR DASHBOARD CARDS
   if (compact) {
     const isWellness = activeProgram === 'wellness';
-    const activeDetailedSchedule = isWellness ? wellnessDetailedSchedule : detailedSchedule;
-    const activeDayMeta = isWellness ? wellnessDayMeta : dayMeta;
+    const isLrp = activeProgram === 'lrp';
+    const activeDetailedSchedule = isWellness
+      ? wellnessDetailedSchedule
+      : isLrp
+        ? lrpDetailedSchedule
+        : detailedSchedule;
+    const activeDayMeta = isWellness
+      ? wellnessDayMeta
+      : isLrp
+        ? lrpDayMeta
+        : dayMeta;
     const availableDays = isWellness ? [1, 2] : [1, 2, 3, 4];
 
     const rawDayNum = parseInt(compactSelectedDay) || 1;
@@ -1019,7 +1551,7 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
     const currentMeta = activeDayMeta[dayNum] || activeDayMeta[1];
 
     return (
-      <div 
+      <div
         className="animate-fade-in"
         style={{
           background: '#ffffff',
@@ -1043,12 +1575,14 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
             <p style={{ fontSize: '12px', color: '#64748b', margin: '2px 0 0 0', fontWeight: '500' }}>
               {isWellness
                 ? t("Yoga Academic & Wellness Retreat (2–3 Nov 2026)")
-                : t("Residential schedule & activity agenda")}
+                : isLrp
+                  ? t("Life Realisation Program — 3 Nights / 4 Days Residential Program")
+                  : t("Residential schedule & activity agenda")}
             </p>
           </div>
 
-          <button 
-            onClick={onViewDetail} 
+          <button
+            onClick={onViewDetail}
             style={{
               padding: '6px 14px',
               border: '1px solid #cbd5e1',
@@ -1070,13 +1604,34 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
           </button>
         </div>
 
-        {/* Schedule Selector: Wellness Retreat Programme (Default First) | Life Awakening Schedule */}
+        {/* Schedule Selector: Life Realisation Program (Default First) | Wellness Retreat Programme | Life Awakening Schedule */}
         <div style={{
           display: 'flex',
           gap: '8px',
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveProgram('lrp');
+              if (compactSelectedDay > 4) setCompactSelectedDay(1);
+            }}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: activeProgram === 'lrp' ? '700' : '600',
+              border: activeProgram === 'lrp' ? '1px solid #1d4ed8' : '1px solid #cbd5e1',
+              cursor: 'pointer',
+              background: activeProgram === 'lrp' ? '#1d4ed8' : '#ffffff',
+              color: activeProgram === 'lrp' ? '#ffffff' : '#475569',
+              boxShadow: activeProgram === 'lrp' ? '0 1px 3px rgba(29, 78, 216, 0.25)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            {t("Life Realisation Program")}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1243,26 +1798,39 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
 
   // DETAILED VIEW (WITH CLEAN DAY TABS AND SCHEDULE TABLE)
   const isWellness = activeProgram === 'wellness';
-  const activeDetailedSchedule = isWellness ? wellnessDetailedSchedule : detailedSchedule;
-  const activeDayMeta = isWellness ? wellnessDayMeta : dayMeta;
-  const activeDressCodeRules = isWellness ? wellnessDressCodeRules : dressCodeRules;
+  const isLrp = activeProgram === 'lrp';
+  const activeDetailedSchedule = isWellness
+    ? wellnessDetailedSchedule
+    : isLrp
+      ? lrpDetailedSchedule
+      : detailedSchedule;
+  const activeDayMeta = isWellness
+    ? wellnessDayMeta
+    : isLrp
+      ? lrpDayMeta
+      : dayMeta;
+  const activeDressCodeRules = isWellness
+    ? wellnessDressCodeRules
+    : isLrp
+      ? lrpDressCodeRules
+      : dressCodeRules;
   const effectiveSelectedDay = (isWellness && selectedDay > 2) ? 1 : selectedDay;
   const currentMeta = activeDayMeta[effectiveSelectedDay] || activeDayMeta[1];
 
   return (
-    <div 
+    <div
       className="animate-fade-in"
-      style={{ 
+      style={{
         background: '#ffffff',
-        border: '1px solid #e2e8f0', 
+        border: '1px solid #e2e8f0',
         borderRadius: '16px',
-        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)', 
+        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
         padding: '24px',
-        display: 'flex', 
-        flexDirection: 'column', 
+        display: 'flex',
+        flexDirection: 'column',
         gap: '20px',
         ...style
-      }} 
+      }}
     >
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '16px', flexWrap: 'wrap', gap: '14px' }}>
@@ -1274,18 +1842,20 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
           <p style={{ fontSize: '13.5px', color: '#64748b', margin: '4px 0 0 0', fontWeight: '500' }}>
             {isWellness
               ? t("Yoga Academic and Wellness Retreat at LTC (2–3 November 2026)")
-              : t("Official residential schedule, timings, venues, and dress codes")}
+              : isLrp
+                ? t("Life Realisation Program (LRP) — 3 Nights / 4 Days Residential Program")
+                : t("Official residential schedule, timings, venues, and dress codes")}
           </p>
         </div>
-        
+
         {/* Navigation Tabs between Timeline & DressCode (Clean Segmented Controller) */}
-        <div 
-          style={{ 
-            display: 'inline-flex', 
+        <div
+          style={{
+            display: 'inline-flex',
             alignItems: 'center',
-            background: '#f1f5f9', 
-            padding: '4px', 
-            borderRadius: '10px', 
+            background: '#f1f5f9',
+            padding: '4px',
+            borderRadius: '10px',
             border: '1px solid #e2e8f0',
             maxWidth: '100%'
           }}
@@ -1308,7 +1878,7 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
           >
             {t("Daywise Timeline")}
           </button>
-          
+
           <button
             onClick={() => setActiveSubTab('dresscode')}
             style={{
@@ -1330,7 +1900,7 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
         </div>
       </div>
 
-      {/* Program Switcher Tabs: Life Awakening Schedule | Wellness Retreat Programme */}
+      {/* Program Switcher Tabs: Life Realisation Program (Default First) | Wellness Retreat Programme | Life Awakening Schedule */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -1343,6 +1913,41 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
         border: '1px solid #e2e8f0'
       }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveProgram('lrp');
+              if (selectedDay > 4) setSelectedDay(1);
+            }}
+            style={{
+              padding: '8px 18px',
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: activeProgram === 'lrp' ? '700' : '600',
+              border: activeProgram === 'lrp' ? '1px solid #1d4ed8' : '1px solid #cbd5e1',
+              cursor: 'pointer',
+              background: activeProgram === 'lrp' ? '#1d4ed8' : '#ffffff',
+              color: activeProgram === 'lrp' ? '#ffffff' : '#334155',
+              boxShadow: activeProgram === 'lrp' ? '0 1px 3px rgba(29, 78, 216, 0.25)' : 'none',
+              transition: 'all 0.15s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px'
+            }}
+          >
+            <span>{t("Life Realisation Program")}</span>
+            <span style={{
+              fontSize: '11px',
+              padding: '2px 7px',
+              borderRadius: '10px',
+              background: activeProgram === 'lrp' ? 'rgba(255,255,255,0.2)' : '#dbeafe',
+              color: activeProgram === 'lrp' ? '#ffffff' : '#1d4ed8',
+              fontWeight: '700'
+            }}>
+              4 Days
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1418,6 +2023,10 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
           <div style={{ fontSize: '12px', color: '#047857', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span>15 M.Sc. Yoga Students & 4 Faculty Members · LTC Boribel</span>
           </div>
+        ) : activeProgram === 'lrp' ? (
+          <div style={{ fontSize: '12px', color: '#1d4ed8', fontWeight: '600' }}>
+            <span>3 Nights / 4 Days Residential Program · LTC</span>
+          </div>
         ) : (
           <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
             <span>Standard 4-Day Immersion Plan</span>
@@ -1431,15 +2040,15 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
           <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px', borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap' }}>
             {(isWellness
               ? [
-                  { day: 1, label: 'Day 1 — 2 Nov 2026' },
-                  { day: 2, label: 'Day 2 — 3 Nov 2026' }
-                ]
+                { day: 1, label: 'Day 1 — 2 Nov 2026' },
+                { day: 2, label: 'Day 2 — 3 Nov 2026' }
+              ]
               : [
-                  { day: 1, label: 'Day 1' },
-                  { day: 2, label: 'Day 2' },
-                  { day: 3, label: 'Day 3' },
-                  { day: 4, label: 'Day 4' }
-                ]
+                { day: 1, label: 'Day 1' },
+                { day: 2, label: 'Day 2' },
+                { day: 3, label: 'Day 3' },
+                { day: 4, label: 'Day 4' }
+              ]
             ).map(({ day, label }) => {
               const isSel = effectiveSelectedDay === day;
               const meta = activeDayMeta[day] || activeDayMeta[1];
@@ -1581,12 +2190,32 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
               color: '#475569',
               lineHeight: '1.6'
             }}>
-              <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: '#1e293b' }}>
-                <strong>{t("Note")}:</strong> {t("The activities under the five pillars will be different every day.")}
-              </p>
-              <p style={{ margin: 0, fontStyle: 'italic', color: '#64748b', fontSize: '11.5px' }}>
-                * {t("The LTC reserves the rights to change or modify any of the activities.")}
-              </p>
+              {isLrp ? (
+                <>
+                  {effectiveSelectedDay === 1 && (
+                    <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: '#1e293b' }}>
+                      <strong>{t("Planning note")}:</strong> {t("Arrival-day check-in and welcome timings are compressed to accommodate the 18:00 arrival.")}
+                    </p>
+                  )}
+                  {(effectiveSelectedDay === 2 || effectiveSelectedDay === 3) && (
+                    <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: '#1e293b' }}>
+                      <strong>{t("Note")}:</strong> {t("The same full-day timetable applies to both Day 2 and Day 3.")}
+                    </p>
+                  )}
+                  <p style={{ margin: 0, fontStyle: 'italic', color: '#64748b', fontSize: '11.5px' }}>
+                    * {t("The LTC reserves the rights to change or modify any of the activities.")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: '#1e293b' }}>
+                    <strong>{t("Note")}:</strong> {t("The activities under the five pillars will be different every day.")}
+                  </p>
+                  <p style={{ margin: 0, fontStyle: 'italic', color: '#64748b', fontSize: '11.5px' }}>
+                    * {t("The LTC reserves the rights to change or modify any of the activities.")}
+                  </p>
+                </>
+              )}
             </div>
           )}
         </>
@@ -1624,13 +2253,13 @@ export default function TimetablePanel({ compact = false, onViewDetail, style, a
               </thead>
               <tbody>
                 {activeDressCodeRules.map((rule, index) => (
-                  <tr 
-                    key={index} 
-                    style={{ 
-                      borderBottom: index < activeDressCodeRules.length - 1 ? '1px solid #f1f5f9' : 'none', 
-                      transition: 'background-color 0.15s ease' 
+                  <tr
+                    key={index}
+                    style={{
+                      borderBottom: index < activeDressCodeRules.length - 1 ? '1px solid #f1f5f9' : 'none',
+                      transition: 'background-color 0.15s ease'
                     }}
-                    onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'} 
+                    onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
                     onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                   >
                     <td style={{ padding: '12px 16px', fontWeight: '700', color: '#0f172a' }}>{t(rule.activity)}</td>

@@ -5801,7 +5801,7 @@ MIT World Peace University, Pune`,
         setEmailLogsViewTab('queue');
         fetchEmailLogs(false);
       } else {
-        toast(data.message || 'Failed to send manual email.', 'error');
+        toast(data.message || data.error || 'Failed to send manual email.', 'error');
       }
     } catch (err) {
       toast('Error sending manual email: ' + err.message, 'error');

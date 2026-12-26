@@ -137,6 +137,8 @@ async function runTestSuite() {
 
     info(`Dry-run summary: Total: ${previewResponse.summary.totalStudents}, Allocated: ${previewResponse.summary.allocatedCount}, Unallocated: ${previewResponse.summary.unallocatedCount}`);
     info(`Building assignments: Girls -> ${previewResponse.summary.girlsBuilding} (${previewResponse.summary.girlsRoomsUsed} rooms), Boys -> ${previewResponse.summary.boysBuilding} (${previewResponse.summary.boysRoomsUsed} rooms)`);
+    assert.strictEqual(previewResponse.summary.girlsBuilding, 'Pratapgad', 'Girls must strictly be assigned to Pratapgad');
+    assert.strictEqual(previewResponse.summary.boysBuilding, 'Sinhgad', 'Boys must strictly be assigned to Sinhgad');
 
     // Verify Class-Wise Separation Rules across all proposed rooms:
     // Classes 6-8 must NEVER share a room with Classes 9-10

@@ -2698,49 +2698,49 @@ const sendOrientationEmail = async (req, res) => {
 };
 
 const sendManualEmail = async (req, res) => {
-  assertManualAdminTrigger(req);
-  const { recipientEmail, recipientEmails, subject, body, cc, bcc, attachments } = req.body;
-
-  const rawInput = recipientEmails || recipientEmail;
-  if (!rawInput || !subject || !body) {
-    return res.status(400).json({ message: 'Recipient email address(es), subject, and body are required.' });
-  }
-
-  let rawList = [];
-  if (Array.isArray(rawInput)) {
-    rawList = rawInput;
-  } else if (typeof rawInput === 'string') {
-    rawList = rawInput.split(/[\s,;\t\r\n]+/);
-  }
-
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const cleanEmailsMap = new Map();
-  const invalidEmailsSet = new Set();
-
-  for (const item of rawList) {
-    const trimmed = String(item).trim();
-    if (!trimmed) continue;
-    if (emailRegex.test(trimmed)) {
-      const lower = trimmed.toLowerCase();
-      if (!cleanEmailsMap.has(lower)) {
-        cleanEmailsMap.set(lower, trimmed);
-      }
-    } else {
-      invalidEmailsSet.add(trimmed);
-    }
-  }
-
-  const invalidEmails = Array.from(invalidEmailsSet);
-  if (invalidEmails.length > 0) {
-    return res.status(400).json({ message: `Invalid email address format found: ${invalidEmails.join(', ')}` });
-  }
-
-  const uniqueEmails = Array.from(cleanEmailsMap.values());
-  if (uniqueEmails.length === 0) {
-    return res.status(400).json({ message: 'No valid recipient email addresses provided.' });
-  }
-
   try {
+    assertManualAdminTrigger(req);
+    const { recipientEmail, recipientEmails, subject, body, cc, bcc, attachments } = req.body;
+
+    const rawInput = recipientEmails || recipientEmail;
+    if (!rawInput || !subject || !body) {
+      return res.status(400).json({ success: false, message: 'Recipient email address(es), subject, and body are required.' });
+    }
+
+    let rawList = [];
+    if (Array.isArray(rawInput)) {
+      rawList = rawInput;
+    } else if (typeof rawInput === 'string') {
+      rawList = rawInput.split(/[\s,;\t\r\n]+/);
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const cleanEmailsMap = new Map();
+    const invalidEmailsSet = new Set();
+
+    for (const item of rawList) {
+      const trimmed = String(item).trim();
+      if (!trimmed) continue;
+      if (emailRegex.test(trimmed)) {
+        const lower = trimmed.toLowerCase();
+        if (!cleanEmailsMap.has(lower)) {
+          cleanEmailsMap.set(lower, trimmed);
+        }
+      } else {
+        invalidEmailsSet.add(trimmed);
+      }
+    }
+
+    const invalidEmails = Array.from(invalidEmailsSet);
+    if (invalidEmails.length > 0) {
+      return res.status(400).json({ success: false, message: `Invalid email address format found: ${invalidEmails.join(', ')}` });
+    }
+
+    const uniqueEmails = Array.from(cleanEmailsMap.values());
+    if (uniqueEmails.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid recipient email addresses provided.' });
+    }
+
     const { queueEmail } = require('../config/mailer');
 
     // Deduplicate CC and BCC recipients so each receives the email only once per bulk send operation
@@ -2768,21 +2768,61 @@ const sendManualEmail = async (req, res) => {
 
     // Function to build personalized email content for a given email address
     const buildManualEmailContent = async (targetEmail) => {
-      const userRes = await pool.query(
+      let userRes = await pool.query(
         `SELECT u.name, u.email, u.role, u.squad, u.prn, u.division, 
-                (SELECT bs.room FROM batch_students bs WHERE bs.student_id = u.id ORDER BY bs.id DESC LIMIT 1) as room,
-                (SELECT b.name FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1) as batch_name,
-                (SELECT b.start_date::text FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1) as start_date,
-                (SELECT b.end_date::text FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1) as end_date
+                COALESCE(
+                  (SELECT bs.room FROM batch_students bs WHERE bs.student_id = u.id ORDER BY bs.batch_id DESC LIMIT 1),
+                  (SELECT bf.room FROM batch_faculty bf WHERE bf.faculty_id = u.id ORDER BY bf.batch_id DESC LIMIT 1)
+                ) as room,
+                COALESCE(
+                  (SELECT b.name FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1),
+                  (SELECT b.name FROM batch_faculty bf JOIN batches b ON bf.batch_id = b.id WHERE bf.faculty_id = u.id ORDER BY b.id DESC LIMIT 1)
+                ) as batch_name,
+                COALESCE(
+                  (SELECT b.start_date::text FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1),
+                  (SELECT b.start_date::text FROM batch_faculty bf JOIN batches b ON bf.batch_id = b.id WHERE bf.faculty_id = u.id ORDER BY b.id DESC LIMIT 1)
+                ) as start_date,
+                COALESCE(
+                  (SELECT b.end_date::text FROM batch_students bs JOIN batches b ON bs.batch_id = b.id WHERE bs.student_id = u.id ORDER BY b.id DESC LIMIT 1),
+                  (SELECT b.end_date::text FROM batch_faculty bf JOIN batches b ON bf.batch_id = b.id WHERE bf.faculty_id = u.id ORDER BY b.id DESC LIMIT 1)
+                ) as end_date
          FROM users u WHERE LOWER(u.email) = LOWER($1)`,
         [targetEmail]
       );
 
+      // If not directly found in users.email, check parent tables
+      if (userRes.rowCount === 0) {
+        userRes = await pool.query(
+          `SELECT u.name as student_name, pu.name, pu.email, 'parent' as role, bs.squad, bs.room,
+                  b.name as batch_name, b.start_date::text, b.end_date::text
+           FROM parent_students ps
+           JOIN users pu ON ps.parent_id = pu.id
+           JOIN users u ON ps.student_id = u.id
+           LEFT JOIN batch_students bs ON u.id = bs.student_id
+           LEFT JOIN batches b ON bs.batch_id = b.id
+           WHERE LOWER(pu.email) = LOWER($1)
+           ORDER BY bs.batch_id DESC NULLS LAST LIMIT 1`,
+          [targetEmail]
+        );
+      }
+      if (userRes.rowCount === 0) {
+        userRes = await pool.query(
+          `SELECT u.name as student_name, u.parent_name as name, u.parent_email as email, 'parent' as role, bs.squad, bs.room,
+                  b.name as batch_name, b.start_date::text, b.end_date::text
+           FROM users u
+           LEFT JOIN batch_students bs ON u.id = bs.student_id
+           LEFT JOIN batches b ON bs.batch_id = b.id
+           WHERE LOWER(u.parent_email) = LOWER($1)
+           ORDER BY bs.batch_id DESC NULLS LAST LIMIT 1`,
+          [targetEmail]
+        );
+      }
+
       const user = userRes.rowCount > 0 ? userRes.rows[0] : null;
-      const recipientName = user ? user.name : targetEmail.split('@')[0];
+      const recipientName = user ? (user.name || user.student_name || targetEmail.split('@')[0]) : targetEmail.split('@')[0];
       const recipientRole = user ? (user.role === 'student' ? 'Student' : (user.role === 'ltc_member' ? 'LTC Member' : (user.role === 'parent' ? 'Parent' : 'Faculty'))) : (req.body.role === 'faculty' ? 'Faculty' : 'Student');
       const squadName = (user && user.squad && user.squad !== 'LTC Admin') ? user.squad : 'Surya';
-      const roomName = (user && user.room && String(user.room).trim()) ? String(user.room).trim() : 'A-101';
+      const roomName = (user && user.room && String(user.room).trim()) ? String(user.room).trim() : 'TBD';
       const batchName = (user && user.batch_name) ? user.batch_name : 'Batch 1';
       const startDateStr = (user && user.start_date && !isNaN(new Date(user.start_date).getTime())) ? new Date(user.start_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '01 Aug 2026';
       const endDateStr = (user && user.end_date && !isNaN(new Date(user.end_date).getTime())) ? new Date(user.end_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '15 Aug 2026';
@@ -2794,6 +2834,7 @@ const sendManualEmail = async (req, res) => {
       const resolvePlaceholders = (str) => {
         if (!str) return '';
         let resStr = str
+          .replace(/Dear Parent\/Guardian of {{name}},/g, `Dear Parent/Guardian of ${user?.student_name || recipientName},`)
           .replace(/{{name}}/g, recipientName)
           .replace(/{{role}}/g, recipientRole)
           .replace(/{{batch_name}}/g, batchName)
@@ -2889,35 +2930,65 @@ const sendManualEmail = async (req, res) => {
       return { personalizedSubject, personalizedBody, html };
     };
 
+    const successList = [];
+    const failedList = [];
     const isBulkManual = uniqueEmails.length > 1;
 
     if (isBulkManual) {
       // 1. Send individual emails to all To contacts (without CC/BCC so they don't multiply per To contact)
       for (const targetEmail of uniqueEmails) {
-        const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(targetEmail);
-        await queueEmail(targetEmail, personalizedSubject, personalizedBody, html, { attachments });
+        try {
+          const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(targetEmail);
+          const queued = await queueEmail(targetEmail, personalizedSubject, personalizedBody, html, { attachments });
+          if (queued) {
+            successList.push(targetEmail);
+          } else {
+            failedList.push({ email: targetEmail, error: 'Database queue insertion failed' });
+          }
+        } catch (itemErr) {
+          console.error(`[Manual Email] Error processing recipient ${targetEmail}:`, itemErr.message);
+          failedList.push({ email: targetEmail, error: itemErr.message });
+        }
       }
 
       // 2. Each CC recipient receives the email only once
       for (const ccEmail of cleanCc) {
-        const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(ccEmail);
-        await queueEmail(ccEmail, personalizedSubject, personalizedBody, html, { attachments });
+        try {
+          const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(ccEmail);
+          await queueEmail(ccEmail, personalizedSubject, personalizedBody, html, { attachments });
+        } catch (ccErr) {
+          console.error(`[Manual Email] Error processing CC recipient ${ccEmail}:`, ccErr.message);
+        }
       }
 
       // 3. Each BCC recipient receives the email only once
       for (const bccEmail of cleanBcc) {
-        const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(bccEmail);
-        await queueEmail(bccEmail, personalizedSubject, personalizedBody, html, { attachments });
+        try {
+          const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(bccEmail);
+          await queueEmail(bccEmail, personalizedSubject, personalizedBody, html, { attachments });
+        } catch (bccErr) {
+          console.error(`[Manual Email] Error processing BCC recipient ${bccEmail}:`, bccErr.message);
+        }
       }
     } else {
       // Single recipient email: attach CC and BCC to this single email
       const targetEmail = uniqueEmails[0];
-      const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(targetEmail);
-      await queueEmail(targetEmail, personalizedSubject, personalizedBody, html, {
-        cc: cleanCc.length > 0 ? cleanCc.join(', ') : null,
-        bcc: cleanBcc.length > 0 ? cleanBcc.join(', ') : null,
-        attachments
-      });
+      try {
+        const { personalizedSubject, personalizedBody, html } = await buildManualEmailContent(targetEmail);
+        const queued = await queueEmail(targetEmail, personalizedSubject, personalizedBody, html, {
+          cc: cleanCc.length > 0 ? cleanCc.join(', ') : null,
+          bcc: cleanBcc.length > 0 ? cleanBcc.join(', ') : null,
+          attachments
+        });
+        if (queued) {
+          successList.push(targetEmail);
+        } else {
+          failedList.push({ email: targetEmail, error: 'Database queue insertion failed' });
+        }
+      } catch (itemErr) {
+        console.error(`[Manual Email] Error processing single recipient ${targetEmail}:`, itemErr.message);
+        failedList.push({ email: targetEmail, error: itemErr.message });
+      }
     }
 
     const extraMsg = [];
@@ -2925,21 +2996,56 @@ const sendManualEmail = async (req, res) => {
     if (cleanBcc.length > 0) extraMsg.push(`${cleanBcc.length} BCC`);
     const extraText = extraMsg.length > 0 ? ` (plus ${extraMsg.join(', ')})` : '';
 
-    writeAudit(req.user.id, req.user.name || 'Admin', 'MANUAL_EMAIL_SENT', 'email', 0, {
-      recipient_emails: uniqueEmails,
-      recipient_count: uniqueEmails.length,
-      cc_count: cleanCc.length,
-      bcc_count: cleanBcc.length,
-      subject
-    });
+    if (successList.length > 0 && failedList.length === 0) {
+      writeAudit(req.user.id, req.user.name || 'Admin', 'MANUAL_EMAIL_SENT', 'email', 0, {
+        recipient_emails: successList,
+        recipient_count: successList.length,
+        cc_count: cleanCc.length,
+        bcc_count: cleanBcc.length,
+        subject
+      });
 
-    const msg = uniqueEmails.length === 1
-      ? `Manual email queued successfully for ${uniqueEmails[0]}${extraText}.`
-      : `Manual email queued successfully for ${uniqueEmails.length} recipients${extraText}.`;
+      const msg = successList.length === 1
+        ? `Manual email queued successfully for ${successList[0]}${extraText}.`
+        : `Manual email queued successfully for ${successList.length} recipient(s)${extraText}.`;
 
-    res.json({ message: msg });
+      return res.json({
+        success: true,
+        message: msg,
+        queuedCount: successList.length,
+        failedCount: 0
+      });
+    } else if (successList.length > 0 && failedList.length > 0) {
+      writeAudit(req.user.id, req.user.name || 'Admin', 'MANUAL_EMAIL_PARTIAL_SENT', 'email', 0, {
+        success_count: successList.length,
+        failed_count: failedList.length,
+        failed_emails: failedList.map(f => f.email),
+        subject
+      });
+
+      return res.json({
+        success: true,
+        message: `Partially queued: ${successList.length} queued successfully, ${failedList.length} failed.`,
+        queuedCount: successList.length,
+        failedCount: failedList.length,
+        failedRecipients: failedList
+      });
+    } else {
+      return res.status(500).json({
+        success: false,
+        message: `Failed to queue manual email: ${failedList[0]?.error || 'Unknown queue error'}`,
+        error: failedList[0]?.error || 'Unknown queue error',
+        failedRecipients: failedList
+      });
+    }
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    console.error('[sendManualEmail] Uncaught error:', err);
+    const statusCode = err.status || 500;
+    return res.status(statusCode).json({
+      success: false,
+      message: err.message ? `Error sending manual email: ${err.message}` : 'Server error while sending manual email.',
+      error: err.message
+    });
   }
 };
 
@@ -5385,23 +5491,14 @@ const autoAllocateBatchRooms = async (req, res) => {
     const girlsCount = girlsList.length;
     const boysCount = boysAndOthersList.length;
 
-    let girlsBuildingRooms = [];
-    let boysBuildingRooms = [];
-    let girlsBuildingName = '';
-    let boysBuildingName = '';
-
-    // Assign building based on counts: larger gender group gets Sinhgad (41 rooms), smaller gets Pratapgad (27 rooms)
-    if (girlsCount > boysCount) {
-      girlsBuildingRooms = sortedSinhgad;
-      boysBuildingRooms = sortedPratapgad;
-      girlsBuildingName = 'Sinhgad';
-      boysBuildingName = 'Pratapgad';
-    } else {
-      girlsBuildingRooms = sortedPratapgad;
-      boysBuildingRooms = sortedSinhgad;
-      girlsBuildingName = 'Pratapgad';
-      boysBuildingName = 'Sinhgad';
-    }
+    // STRICT PERMANENT BUILDING ALLOCATION RULE:
+    // - Pratapgad -> Female Students ONLY
+    // - Sinhgad   -> Male Students ONLY
+    // These mappings are permanent residential rules and NEVER swap based on student headcount.
+    const girlsBuildingRooms = sortedPratapgad;
+    const boysBuildingRooms = sortedSinhgad;
+    const girlsBuildingName = 'Pratapgad';
+    const boysBuildingName = 'Sinhgad';
 
     const getSquadOrder = (squadName) => {
       const idx = SQUAD_NAMES.indexOf(squadName);
@@ -5476,10 +5573,10 @@ const autoAllocateBatchRooms = async (req, res) => {
               const remaining = grpStudents.slice(studentIdx);
               remaining.forEach(st => {
                 st.room = 'Overfilled';
-                unallocatedStudents.push({ ...st, reason: `No suitable room available in ${buildingName} for ${genderLabel} (${grp.label})` });
+                unallocatedStudents.push({ ...st, reason: `Insufficient capacity in ${buildingName} for ${genderLabel} students (${grp.label}). Students cannot be allocated to opposite building.` });
               });
               warnings.push(
-                `Warning: Insufficient rooms in ${buildingName} for ${genderLabel} in ${grp.label} (${remaining.length} student${remaining.length > 1 ? 's' : ''} unassigned). Separation rules were maintained.`
+                `Warning: Insufficient capacity in ${buildingName} for ${genderLabel} in ${grp.label} (${remaining.length} student${remaining.length > 1 ? 's' : ''} unallocated). Strict building allocation (Female = Pratapgad, Male = Sinhgad) was preserved.`
               );
               break;
             }
@@ -5601,7 +5698,14 @@ const autoAllocateBatchRooms = async (req, res) => {
       }
 
       if (unallocatedStudents.length > 0) {
-        warnings.push(`Warning: Insufficient rooms to accommodate ${unallocatedStudents.length} student(s). Marked as Overfilled.`);
+        const unallocatedGirls = unallocatedStudents.filter(s => ['female', 'f'].includes((s.gender || '').toLowerCase()));
+        const unallocatedBoys = unallocatedStudents.filter(s => !['female', 'f'].includes((s.gender || '').toLowerCase()));
+        if (unallocatedGirls.length > 0) {
+          warnings.push(`Warning: Insufficient capacity in Pratapgad for ${unallocatedGirls.length} Female student(s). Marked as Overfilled (Pratapgad is strictly for Female students).`);
+        }
+        if (unallocatedBoys.length > 0) {
+          warnings.push(`Warning: Insufficient capacity in Sinhgad for ${unallocatedBoys.length} Male student(s). Marked as Overfilled (Sinhgad is strictly for Male students).`);
+        }
       }
 
       // Group for random mode proposedRooms output
@@ -5718,8 +5822,12 @@ const autoAllocateBatchRooms = async (req, res) => {
           existingAllocatedCount,
           girlsCount,
           boysCount,
-          girlsBuilding: girlsBuildingName,
-          boysBuilding: boysBuildingName,
+          girlsBuilding: 'Pratapgad',
+          boysBuilding: 'Sinhgad',
+          pratapgadCapacity: sortedPratapgad.reduce((acc, r) => acc + (r.capacity || 0), 0),
+          sinhgadCapacity: sortedSinhgad.reduce((acc, r) => acc + (r.capacity || 0), 0),
+          pratapgadRoomsTotal: sortedPratapgad.length,
+          sinhgadRoomsTotal: sortedSinhgad.length,
           girlsRoomsUsed: proposedRooms.filter(r => r.gender === 'Female').length,
           boysRoomsUsed: proposedRooms.filter(r => r.gender === 'Male').length,
           totalRoomsUsed: proposedRooms.length,
@@ -5744,11 +5852,20 @@ const autoAllocateBatchRooms = async (req, res) => {
         );
       }
       await client.query('COMMIT');
+
+      const hasShortage = unallocatedStudents.length > 0;
+      let msg = '';
+      if (hasShortage) {
+        msg = `Room allocation completed with capacity warnings: ${unallocatedStudents.length} student(s) could not be accommodated in designated buildings (Pratapgad for Female, Sinhgad for Male).`;
+      } else if (isClassWise) {
+        msg = 'Class-wise room allocation completed successfully (Pratapgad for Female, Sinhgad for Male). Classes 6–8 and classes 9–10 are allocated in separate rooms.';
+      } else {
+        msg = 'Rooms allocated successfully (Pratapgad for Female, Sinhgad for Male) based on gender and squad adjacency rules.';
+      }
+
       res.json({
         success: true,
-        message: isClassWise 
-          ? 'Class-wise room allocation completed successfully. Classes 6–8 and classes 9–10 are allocated in separate rooms.'
-          : 'Rooms allocated successfully based on gender and squad adjacency rules.',
+        message: msg,
         mode: isClassWise ? 'class-wise' : 'random',
         allocatedCount: allocatedStudentsCount,
         unallocatedCount: unallocatedStudents.length,
@@ -5957,7 +6074,8 @@ const updateStudentRoom = async (req, res) => {
       return res.status(404).json({ message: 'Student not found in this batch.' });
     }
 
-    const valResult = await validateRoomAssignment(id, room);
+    const studentGender = studentRes.rows[0]?.gender;
+    const valResult = await validateRoomAssignment(id, room, studentGender);
     if (!valResult.valid) {
       return res.status(400).json({ message: valResult.error });
     }
