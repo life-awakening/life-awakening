@@ -499,15 +499,19 @@ function BatchFormModal({ open, onClose, onSave, initial, token, batchesCount, d
 function BatchDeleteOtpModal({ open, batch, token, onClose, onSuccess }) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
+  const [deleteMode, setDeleteMode] = useState('batch_only') // 'batch_only' | 'with_students'
 
   useEffect(() => {
     if (open) {
       setError('')
       setDeleting(false)
+      setDeleteMode('batch_only')
     }
   }, [open, batch?.id])
 
   if (!open || !batch) return null
+
+  const deleteWithStudents = deleteMode === 'with_students'
 
   const handleDelete = async (e) => {
     if (e) e.preventDefault()
@@ -516,7 +520,8 @@ function BatchDeleteOtpModal({ open, batch, token, onClose, onSuccess }) {
     setDeleting(true)
     setError('')
     try {
-      const res = await fetch(`${API}/api/admin/batches/${batch.id}`, {
+      const qs = deleteWithStudents ? '?deleteStudents=true' : ''
+      const res = await fetch(`${API}/api/admin/batches/${batch.id}${qs}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -662,27 +667,105 @@ function BatchDeleteOtpModal({ open, batch, token, onClose, onSuccess }) {
             </div>
           </div>
 
+          {/* Deletion Mode Selection */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+              Choose what to delete:
+            </div>
+
+            <label
+              onClick={() => !deleting && setDeleteMode('batch_only')}
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                border: deleteMode === 'batch_only' ? '1.5px solid #2563eb' : '1.5px solid #e2e8f0',
+                background: deleteMode === 'batch_only' ? '#eff6ff' : '#ffffff',
+                cursor: deleting ? 'not-allowed' : 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <input
+                type="radio"
+                name="batchDeleteMode"
+                value="batch_only"
+                checked={deleteMode === 'batch_only'}
+                onChange={() => setDeleteMode('batch_only')}
+                disabled={deleting}
+                style={{ marginTop: '3px', accentColor: '#2563eb' }}
+              />
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: '750', color: '#0f172a' }}>
+                  1. Delete Only Batch
+                </div>
+                <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px', lineHeight: '1.45' }}>
+                  Removes the batch and unassigns students &amp; faculty. Student accounts, parent emails, and historical records stay safe in the master database.
+                </div>
+              </div>
+            </label>
+
+            <label
+              onClick={() => !deleting && setDeleteMode('with_students')}
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                border: deleteMode === 'with_students' ? '1.5px solid #dc2626' : '1.5px solid #fee2e2',
+                background: deleteMode === 'with_students' ? '#fef2f2' : '#ffffff',
+                cursor: deleting ? 'not-allowed' : 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <input
+                type="radio"
+                name="batchDeleteMode"
+                value="with_students"
+                checked={deleteMode === 'with_students'}
+                onChange={() => setDeleteMode('with_students')}
+                disabled={deleting}
+                style={{ marginTop: '3px', accentColor: '#dc2626' }}
+              />
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: '750', color: '#991b1b' }}>
+                  2. Delete Batch + Students Data
+                </div>
+                <div style={{ fontSize: '12px', color: '#7f1d1d', marginTop: '2px', lineHeight: '1.45' }}>
+                  Permanently deletes the batch <strong>and</strong> all students (plus orphaned parent logins) who belong only to this batch. Students enrolled in other batches are preserved.
+                </div>
+              </div>
+            </label>
+          </div>
+
           {/* Warning Notice */}
           <div
             style={{
               display: 'flex',
               alignItems: 'flex-start',
               gap: '12px',
-              fontSize: '13px',
+              fontSize: '12.5px',
               lineHeight: '1.5',
               color: '#991b1b',
               background: '#fff1f2',
-              padding: '14px 16px',
+              padding: '12px 14px',
               borderRadius: '12px',
               border: '1px solid #ffe4e6'
             }}
           >
-            <AlertCircle size={20} color="#e11d48" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <AlertCircle size={18} color="#e11d48" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong>Warning:</strong> Deleting this batch will unassign all enrolled students and faculty members, and will archive related batch records.
-              <div style={{ marginTop: '6px', fontSize: '12px', color: '#475569' }}>
-                Note: Student accounts, parent accounts, login credentials, and historical submissions will remain safe and will <em>not</em> be deleted.
-              </div>
+              {deleteWithStudents ? (
+                <>
+                  <strong>Permanent Action:</strong> All enrolled students exclusive to <strong>{batch.name}</strong> (along with their linked parent accounts if they have no other children in other batches) will be permanently deleted so you can re-upload fresh data cleanly.
+                </>
+              ) : (
+                <>
+                  <strong>Note:</strong> Only the batch <strong>{batch.name}</strong> will be deleted/archived. Enrolled students and faculty will be unassigned without deleting their master accounts.
+                </>
+              )}
             </div>
           </div>
 
@@ -752,12 +835,12 @@ function BatchDeleteOtpModal({ open, batch, token, onClose, onSuccess }) {
               {deleting ? (
                 <>
                   <RefreshCw size={16} className="animate-spin" />
-                  <span>Deleting Batch...</span>
+                  <span>{deleteWithStudents ? 'Deleting Batch & Students...' : 'Deleting Batch...'}</span>
                 </>
               ) : (
                 <>
                   <Trash2 size={16} />
-                  <span>Delete Batch</span>
+                  <span>{deleteWithStudents ? 'Delete Batch & Students' : 'Delete Only Batch'}</span>
                 </>
               )}
             </button>

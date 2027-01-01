@@ -3621,88 +3621,152 @@ const requestBatchDeleteOtp = async (req, res) => {
 const deleteBatch = async (req, res) => {
   const { id } = req.params;
   const { hard } = req.query;
+  const deleteStudents = req.query.deleteStudents === 'true' || req.body?.deleteStudents === true;
   const batchId = parseInt(id, 10);
 
   if (!Number.isInteger(batchId) || batchId <= 0) {
     return res.status(400).json({ message: 'Invalid batch id' });
   }
 
+  const client = await pool.connect();
   try {
-    const batchCheck = await pool.query(
+    await client.query('BEGIN');
+
+    const batchCheck = await client.query(
       "SELECT id, name FROM batches WHERE id = $1 AND (is_deleted = false OR is_deleted IS NULL)",
       [batchId]
     );
     if (batchCheck.rowCount === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ message: 'Batch not found or already deleted.' });
     }
     const batchName = batchCheck.rows[0].name;
 
-    if (hard === 'true') {
-      // Unassign in_current_batch flag before deleting relationships
-      await pool.query(
-        "UPDATE users SET in_current_batch = false WHERE id IN (SELECT student_id FROM batch_students WHERE batch_id = $1)",
+    // Snapshot enrolled student IDs and linked parent IDs before clearing batch_students
+    let candidateStudentIds = [];
+    let candidateParentIds = [];
+    if (deleteStudents) {
+      const stuRes = await client.query(
+        "SELECT student_id FROM batch_students WHERE batch_id = $1",
         [batchId]
       );
-      await pool.query(
-        "UPDATE users SET in_current_batch = false WHERE id IN (SELECT faculty_id FROM batch_faculty WHERE batch_id = $1)",
-        [batchId]
-      );
-      await pool.query("DELETE FROM batch_students WHERE batch_id = $1", [batchId]);
-      await pool.query("DELETE FROM batch_faculty WHERE batch_id = $1", [batchId]);
-      await pool.query("DELETE FROM batches WHERE id = $1", [batchId]);
-      try {
-        const { syncLtcBatchToRiCore } = require('../services/riSyncService');
-        await syncLtcBatchToRiCore(batchId);
-      } catch (syncErr) {
-        console.error(`[riSyncService] Error auto-syncing deleted batch ${batchId} to RI:`, syncErr);
+      candidateStudentIds = stuRes.rows.map(r => r.student_id);
+
+      if (candidateStudentIds.length > 0) {
+        const parRes = await client.query(
+          "SELECT DISTINCT parent_id FROM parent_students WHERE student_id = ANY($1::int[])",
+          [candidateStudentIds]
+        );
+        candidateParentIds = parRes.rows.map(r => r.parent_id);
       }
-      writeAudit(req.user.id, req.user.name || 'Admin', 'BATCH_HARD_DELETED', 'batch', batchId, { name: batchName });
-      return res.json({ message: `Batch "${batchName}" permanently deleted. Enrolled students and faculty have been unassigned.` });
     }
 
-    // For soft delete (archive), update the batch status
-    const result = await pool.query(
-      "UPDATE batches SET is_deleted = true, status = 'archived' WHERE id = $1 RETURNING id, name",
-      [batchId]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ message: 'Batch not found' });
-
-    // Clear student/faculty active batch assignments (undo)
-    await pool.query(
+    // Unassign in_current_batch flag and remove batch relationships
+    await client.query(
       "UPDATE users SET in_current_batch = false WHERE id IN (SELECT student_id FROM batch_students WHERE batch_id = $1)",
       [batchId]
     );
-    await pool.query(
+    await client.query(
       "UPDATE users SET in_current_batch = false WHERE id IN (SELECT faculty_id FROM batch_faculty WHERE batch_id = $1)",
       [batchId]
     );
-    await pool.query("DELETE FROM batch_students WHERE batch_id = $1", [batchId]);
-    await pool.query("DELETE FROM batch_faculty WHERE batch_id = $1", [batchId]);
+    await client.query("DELETE FROM batch_students WHERE batch_id = $1", [batchId]);
+    await client.query("DELETE FROM batch_faculty WHERE batch_id = $1", [batchId]);
+
+    if (hard === 'true') {
+      await client.query("DELETE FROM batches WHERE id = $1", [batchId]);
+    } else {
+      await client.query(
+        "UPDATE batches SET is_deleted = true, status = 'archived' WHERE id = $1",
+        [batchId]
+      );
+    }
+
+    let deletedStudentsCount = 0;
+    let deletedParentsCount = 0;
+    let preservedStudentsCount = 0;
+
+    if (deleteStudents && candidateStudentIds.length > 0) {
+      // Only delete students who are NOT enrolled in any other active batch or RI Direct batch
+      const delStuRes = await client.query(
+        `DELETE FROM users u
+         WHERE u.id = ANY($1::int[])
+           AND u.role = 'student'
+           AND NOT EXISTS (
+             SELECT 1 FROM batch_students bs2
+             JOIN batches b2 ON b2.id = bs2.batch_id
+             WHERE bs2.student_id = u.id
+               AND (b2.is_deleted = false OR b2.is_deleted IS NULL)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM ri_batch_students rbs
+             WHERE rbs.student_id = u.id
+           )
+         RETURNING u.id`,
+        [candidateStudentIds]
+      );
+      deletedStudentsCount = delStuRes.rowCount;
+      preservedStudentsCount = candidateStudentIds.length - deletedStudentsCount;
+
+      // Clean up orphaned parent accounts (parents who now have 0 remaining linked children)
+      if (candidateParentIds.length > 0) {
+        const delParRes = await client.query(
+          `DELETE FROM users u
+           WHERE u.id = ANY($1::int[])
+             AND u.role = 'parent'
+             AND NOT EXISTS (
+               SELECT 1 FROM parent_students ps WHERE ps.parent_id = u.id
+             )
+           RETURNING u.id`,
+          [candidateParentIds]
+        );
+        deletedParentsCount = delParRes.rowCount;
+      }
+    }
+
+    await client.query('COMMIT');
 
     try {
       const { syncLtcBatchToRiCore } = require('../services/riSyncService');
       await syncLtcBatchToRiCore(batchId);
     } catch (syncErr) {
-      console.error(`[riSyncService] Error auto-syncing archived batch ${batchId} to RI:`, syncErr);
+      console.error(`[riSyncService] Error auto-syncing deleted/archived batch ${batchId} to RI:`, syncErr);
     }
 
-    writeAudit(req.user.id, req.user.name || 'Admin', 'BATCH_ARCHIVED', 'batch', batchId, { name: batchName });
+    const auditAction = deleteStudents
+      ? 'BATCH_DELETED_WITH_STUDENTS'
+      : (hard === 'true' ? 'BATCH_HARD_DELETED' : 'BATCH_ARCHIVED');
+    writeAudit(req.user.id, req.user.name || 'Admin', auditAction, 'batch', batchId, {
+      name: batchName,
+      deleteStudents,
+      deletedStudentsCount,
+      deletedParentsCount,
+      preservedStudentsCount
+    });
 
-    return res.json({ message: `Batch "${batchName}" successfully deleted and archived.` });
-    await pool.query("DELETE FROM batch_students WHERE batch_id = $1", [id]);
-    await pool.query("DELETE FROM batch_faculty WHERE batch_id = $1", [id]);
-
-    try {
-      const { syncLtcBatchToRiCore } = require('../services/riSyncService');
-      await syncLtcBatchToRiCore(id);
-    } catch (syncErr) {
-      console.error(`[riSyncService] Error auto-syncing archived batch ${id} to RI:`, syncErr);
+    if (deleteStudents) {
+      const preservedNote = preservedStudentsCount > 0
+        ? ` (${preservedStudentsCount} student(s) enrolled in other batches were preserved)`
+        : '';
+      return res.json({
+        message: `Batch "${batchName}" and ${deletedStudentsCount} student record(s) deleted.${preservedNote}`,
+        deletedStudentsCount,
+        deletedParentsCount,
+        preservedStudentsCount
+      });
     }
 
-    writeAudit(req.user.id, req.user.name || 'Admin', 'BATCH_ARCHIVED_OTP_VERIFIED', 'batch', parseInt(id), { name: result.rows[0].name });
-    res.json({ message: 'Batch archived successfully after OTP verification. Enrolled students and faculty have been unassigned.' });
+    return res.json({
+      message: hard === 'true'
+        ? `Batch "${batchName}" permanently deleted. Enrolled students and faculty have been unassigned.`
+        : `Batch "${batchName}" successfully deleted and archived.`
+    });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    console.error('Error in deleteBatch:', err);
+    return res.status(500).json({ message: 'Failed to delete batch', error: err.message });
+  } finally {
+    client.release();
   }
 };
 
